@@ -3,7 +3,8 @@
 Restricts privilege
     - users
     - ports (80,443 or anything below 1024)
-Try command
+
+To get the available SCC, try the following command
 
 ```shell
 
@@ -33,27 +34,35 @@ about the group which are allowed to run any uid.
 
 ### Why containers might fail?
 
-esp the containers downloaded from the Docker/another registry have
+Esp the containers downloaded from the Docker/another registry have
 userid mentioned in the containerfile, and port e.g. below 1024
 This won't work. Because with OpenShift is using restricted-v2 as SCC
 and it always uses random uid and it cannot start service which listens
 on privilege port (<1024)
 
 In case you wish the container using different SCC, then you must
-create service account and bound it to the deployment. Here are the steps
+create service account (sa) and bound it to the deployment. Here are the steps
 
-`oc create serviceaccount <ServiceAccountName> -n <NameSpace_Name>`
+```shell
+# step:01 create sa using admin role
+oc create serviceaccount <ServiceAccountName> -n <NameSpace_Name>
 
-`oc adm policy add-scc-to-user <SCCName> -z <ServiceAccountName>`
+# step:02 assign sa right privilege
+oc adm policy add-scc-to-user <SCCName> -z <ServiceAccountName>
 
-`oc set serviceaccount deployment <DeploymentName> <ServiceAccountName>`
+# step:03 assign sa to the deployment using non-admin role
+oc set serviceaccount deployment <DeploymentName> <ServiceAccountName>
+
+```
 
 ## Guide to use SCC
 
-Take image e.g. github
+Take image e.g. gitlab community edition
 
-- step:01 login using non-admin account e.g. developer and create project of your choice
-    `oc new-project myscc`
+- step:01 login using non-admin account 
+e.g. developer user in CRC and create project of your choice
+ `oc new-project myscc`
+
 - step:02 run `podman search github` and select gitlab-ce as shown below
 
 ```shell
@@ -65,6 +74,7 @@ docker.io/gitlab/gitlab-ce                         GitLab Community Edition dock
 
 ```shell
  oc new-app --name mygitlab --image docker.io/gitlab/gitlab-ce
+
 ##############################################################################################
 --> Found container image 8aad4c8 (2 days old) from docker.io for "docker.io/gitlab/gitlab-ce"
 
@@ -93,12 +103,12 @@ ln: failed to create symbolic link '/etc/ssh/ssh_host_rsa_key': Permission denie
 - step:04 login with admin privileges check which SCC is suitable for this
 
 ```shell
-➜  scc git:(main) ✗ oc get deployment mygitlab -o yaml | oc adm policy scc-subject-review -f -
+oc get deployment mygitlab -o yaml | oc adm policy scc-subject-review -f -
 
 RESOURCE              ALLOWED BY
 Deployment/mygitlab   anyuid
 
-# above output confirms we can use anyuid scc
+# Above output confirms we can use anyuid scc
 ```
 
 - step:05 Create a service account with name gitlab-sa
@@ -116,6 +126,8 @@ oc create serviceaccount gitlab-sa
 oc adm policy add-scc-to-user anyuid -z gitlab-sa
 clusterrole.rbac.authorization.k8s.io/system:openshift:scc:anyuid added: "gitlab-sa"
 
+# do not forget -z option
+
 ```
 
 - step: 07 now login with non-admin privileges and set service account to the deployment which is in failed state
@@ -126,6 +138,6 @@ oc set serviceaccount deploy/mygitlab gitlab-sa
 ```
 
 - step: 08 check the pods are up and running. If they do not, then restart the deployment
-        using oc rollout restart deployment mygitlab
+        using `oc rollout restart deployment mygitlab`
 
 - step: 09 optionally you can expose service. using oc expose service
